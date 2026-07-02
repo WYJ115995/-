@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>子集和精确查找 · 展示所有匹配方案</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', 'Consolas', monospace;
+            background: #eef2f5;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 24px;
+            box-shadow: 0 8px 28px rgba(0,0,0,0.08);
+            padding: 28px 32px;
+        }
+        h1 { font-size: 1.9rem; margin-top: 0; color: #0a2b44; }
+        .sub { color: #4a627a; border-left: 3px solid #91a9c9; padding-left: 14px; margin: 10px 0 20px; }
+        .flex-row { display: flex; flex-wrap: wrap; gap: 24px; margin: 20px 0; }
+        .data-panel { flex: 2; min-width: 280px; }
+        .target-panel { flex: 1; background: #f8fafc; border-radius: 20px; padding: 18px 20px; }
+        textarea {
+            width: 100%;
+            font-family: monospace;
+            font-size: 0.85rem;
+            padding: 14px;
+            border: 1px solid #cbd5e1;
+            border-radius: 18px;
+            resize: vertical;
+        }
+        label { font-weight: 600; display: block; margin-bottom: 8px; color: #1e3a5f; }
+        #targetValue {
+            font-size: 1.1rem;
+            padding: 12px 14px;
+            border-radius: 40px;
+            border: 1px solid #cbd5e1;
+            width: 100%;
+        }
+        .button-group { display: flex; flex-wrap: wrap; gap: 12px; margin: 18px 0; }
+        button {
+            background: #1e4663;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 40px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+        .btn-outline { background: #eef2ff; color: #1e4663; border: 1px solid #b9cef0; }
+        .status {
+            margin: 22px 0;
+            padding: 14px 20px;
+            border-radius: 20px;
+            background: #f1f5f9;
+            border-left: 5px solid #3b82f6;
+            white-space: pre-wrap;
+        }
+        .result {
+            background: #fffbeb;
+            border-left: 6px solid #f5b042;
+            padding: 16px 20px;
+            border-radius: 20px;
+            margin-top: 20px;
+            max-height: 600px;
+            overflow-y: auto;
+        }
+        .scheme-card {
+            background: #fff;
+            border: 1px solid #ffe3b5;
+            border-radius: 16px;
+            padding: 12px 16px;
+            margin-bottom: 16px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+        .scheme-title {
+            font-weight: bold;
+            font-size: 1rem;
+            margin-bottom: 8px;
+            color: #b45116;
+        }
+        .scheme-detail {
+            font-family: monospace;
+            font-size: 0.85rem;
+            margin-left: 12px;
+        }
+        .digits-list {
+            font-size: 0.8rem;
+            background: #fafcff;
+            padding: 14px;
+            border-radius: 18px;
+            margin-top: 12px;
+            max-height: 320px;
+            overflow-y: auto;
+            border: 1px solid #e2edf7;
+        }
+        summary { cursor: pointer; font-weight: 700; margin: 12px 0 6px; color: #1f4e7a; }
+        .badge { background: #1e4663; color: white; padding: 2px 10px; border-radius: 40px; font-size: 0.7rem; margin-left: 10px; }
+        footer { margin-top: 36px; font-size: 0.75rem; color: #6c86a3; text-align: center; }
+        .warning-tip { background: #fff5e6; border-radius: 16px; padding: 8px 14px; font-size: 0.75rem; margin-top: 12px; color: #a7590e; }
+        hr { margin: 16px 0; border-color: #f0e2c5; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>📊 子集和精确查找 · 多方案展示</h1>
+    <div class="sub">✨ 每行一个金额，自动找出所有可能的子集组合（展示前20个方案）</div>
+    <div class="flex-row">
+        <div class="data-panel">
+            <label>📋 粘贴金额数据（每行一个金额）</label>
+            <textarea id="dataTextarea" rows="10" placeholder="示例：
+1111
+2222
+3333
+4444
+或带千分位：
+1,234.56
+98,765.43
+"></textarea>
+            <div class="warning-tip">
+                📌 每行只包含一个金额数字，支持千分位逗号和普通小数。空行自动忽略。算法会找出所有非重复子集组合。
+            </div>
+        </div>
+        <div class="target-panel">
+            <label>🎯 目标金额（元）</label>
+            <input type="text" id="targetValue" placeholder="例如: 5555" value="5555">
+            <button id="previewBtn" class="btn-outline" style="margin-top: 16px; width: 100%;">🔍 解析并预览数据</button>
+        </div>
+    </div>
+    <div class="button-group">
+        <button id="runBtn">🚀 开始匹配（找出所有方案）</button>
+        <button id="testSimpleBtn" class="btn-outline">🧪 快速测试：1111,2222,3333,4444 → 5555（应有两组解）</button>
+    </div>
+    <div id="status" class="status">💡 等待操作</div>
+    <div id="resultArea" style="display: none;"></div>
+    <details open>
+        <summary>📋 当前数据预览 <span id="previewCountBadge" class="badge">0项</span></summary>
+        <div id="rawDataPreview" class="digits-list">暂无数据</div>
+    </details>
+    <footer>算法：回溯 + 剪枝，收集所有解 | 整数分运算 | 最多展示前20个不同子集组合</footer>
+</div>
+
+<script>
+    // ---------- 核心：找出所有子集和等于目标值的组合（不重复，基于索引）----------
+    function findAllSubsetSums(targetCents, numbersCents) {
+        const n = numbersCents.length;
+        // 为了剪枝效率，先降序排序并记录原始索引
+        const items = numbersCents.map((val, idx) => ({ val, idx }));
+        items.sort((a, b) => b.val - a.val);
+        const sortedVals = items.map(item => item.val);
+        const sortedOrigIdx = items.map(item => item.idx);
+        
+        // 后缀和
+        const suffixSum = new Array(n + 1).fill(0);
+        for (let i = n - 1; i >= 0; i--) {
+            suffixSum[i] = suffixSum[i + 1] + sortedVals[i];
+        }
+        
+        const allSolutions = [];   // 存储解（每个解是原始索引数组）
+        const path = [];           // 当前路径中的原始索引
+        
+        function dfs(pos, remaining) {
+            if (remaining === 0) {
+                // 找到一个解，存入一份拷贝
+                allSolutions.push([...path]);
+                return;
+            }
+            if (pos === n || remaining < 0) return;
+            // 剪枝：剩余最大和 < 剩余值
+            if (suffixSum[pos] < remaining) return;
+            // 如果后缀和刚好等于剩余，必须全选剩余元素（这是一种确定的组合）
+            if (suffixSum[pos] === remaining) {
+                const fullPath = [...path];
+                for (let i = pos; i < n; i++) {
+                    fullPath.push(sortedOrigIdx[i]);
+                }
+                allSolutions.push(fullPath);
+                return;
+            }
+            
+            const curVal = sortedVals[pos];
+            // 选当前元素
+            if (curVal <= remaining) {
+                path.push(sortedOrigIdx[pos]);
+                dfs(pos + 1, remaining - curVal);
+                path.pop();
+            }
+            // 不选当前元素（跳过重复值可优化，但为完整性保留）
+            dfs(pos + 1, remaining);
+        }
+        
+        dfs(0, targetCents);
+        
+        // 去重：由于原始数据可能有相同数值但不同索引，可能会产生不同索引顺序但实际数字相同的组合？
+        // 用户要求展示不同的子集（按数值组合去重更为合理，但通常索引不同即不同。为简洁，保留所有基于索引的解）。
+        // 如果用户希望数字组合唯一（例如 {1111,4444} 和 {4444,1111} 视为相同），可以标准化排序后去重。
+        // 这里做去重：将每个解按数值从小到大排序后转为字符串，用Set去重，保留第一个出现的。
+        const uniqueMap = new Map();
+        for (const sol of allSolutions) {
+            const values = sol.map(idx => numbersCents[idx]).sort((a,b)=>a-b);
+            const key = values.join(',');
+            if (!uniqueMap.has(key)) {
+                uniqueMap.set(key, sol);
+            }
+        }
+        const uniqueSolutions = Array.from(uniqueMap.values());
+        return uniqueSolutions;
+    }
+
+    // 解析单行金额：支持千分位逗号，返回整数分
+    function parseLineToCents(line) {
+        let trimmed = line.trim();
+        if (trimmed === "") return null;
+        let cleaned = trimmed.replace(/,/g, '');
+        const match = cleaned.match(/^-?\d+(?:\.\d+)?$/);
+        if (!match) return null;
+        const num = parseFloat(match[0]);
+        if (isNaN(num)) return null;
+        return Math.round(num * 100);
+    }
+
+    // 按行解析
+    function parseByLines(rawText) {
+        const lines = rawText.split(/\r?\n/);
+        const items = [];
+        for (let line of lines) {
+            const cents = parseLineToCents(line);
+            if (cents !== null) {
+                items.push({ text: line.trim(), cents: cents });
+            }
+        }
+        return { items };
+    }
+
+    let currentItems = [];
+    function updatePreview() {
+        const previewDiv = document.getElementById('rawDataPreview');
+        const countSpan = document.getElementById('previewCountBadge');
+        const cnt = currentItems.length;
+        countSpan.innerText = `${cnt}项`;
+        if (cnt === 0) {
+            previewDiv.innerHTML = '⚠️ 未识别到有效金额，请确保每行一个数字。';
+            return;
+        }
+        let html = `<div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:8px;">`;
+        for (let i = 0; i < Math.min(cnt, 300); i++) {
+            const it = currentItems[i];
+            const yuan = (it.cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2 });
+            html += `<div style="border-bottom:1px solid #e9edf2; padding:4px;">${i+1}. ${it.text} → ${yuan}元</div>`;
+        }
+        if (cnt > 300) html += `<div>... 共${cnt}条，仅显示前300条</div>`;
+        html += `</div>`;
+        previewDiv.innerHTML = html;
+    }
+
+    function previewOnly() {
+        const raw = document.getElementById('dataTextarea').value;
+        if (!raw.trim()) {
+            document.getElementById('status').innerHTML = '⚠️ 请粘贴数据（每行一个金额）';
+            currentItems = [];
+            updatePreview();
+            return;
+        }
+        const { items } = parseByLines(raw);
+        currentItems = items;
+        updatePreview();
+        const total = items.reduce((s, it) => s + it.cents, 0) / 100;
+        document.getElementById('status').innerHTML = `📋 预览成功：共 ${items.length} 个金额，总额 ${total.toLocaleString('en-US', { minimumFractionDigits: 2 })} 元。<br>✅ 可点击「开始匹配」找出所有子集组合。`;
+    }
+
+    async function executeMatch() {
+        const statusDiv = document.getElementById('status');
+        const resultDiv = document.getElementById('resultArea');
+        resultDiv.style.display = 'none';
+        const raw = document.getElementById('dataTextarea').value;
+        if (!raw.trim()) { statusDiv.innerHTML = '❌ 请粘贴数据'; return; }
+        statusDiv.innerHTML = '⏳ 解析数据...';
+        await new Promise(r => setTimeout(r, 10));
+        const { items } = parseByLines(raw);
+        if (items.length === 0) { statusDiv.innerHTML = '❌ 无有效金额'; return; }
+        currentItems = items;
+        updatePreview();
+        const totalCents = items.reduce((s, it) => s + it.cents, 0);
+        const totalYuan = totalCents / 100;
+        let targetInput = document.getElementById('targetValue').value.trim();
+        if (!targetInput) { statusDiv.innerHTML = '❌ 请输入目标值'; return; }
+        let targetNum = parseFloat(targetInput.replace(/,/g, ''));
+        if (isNaN(targetNum)) { statusDiv.innerHTML = '❌ 目标值格式错误'; return; }
+        const targetCents = Math.round(targetNum * 100);
+        if (targetCents > totalCents) {
+            statusDiv.innerHTML = `⚠️ 目标值 ${(targetCents/100).toLocaleString()} 元 > 总和 ${totalYuan.toLocaleString()} 元，无解`;
+            return;
+        }
+        statusDiv.innerHTML = `🔎 数据规模 ${items.length}，正在搜索所有子集组合... (可能耗时几秒)`;
+        await new Promise(r => setTimeout(r, 20));
+        const start = performance.now();
+        const centsArr = items.map(it => it.cents);
+        const solutions = findAllSubsetSums(targetCents, centsArr);
+        const elapsed = (performance.now() - start).toFixed(0);
+        
+        if (solutions.length === 0) {
+            statusDiv.innerHTML = `❌ 未找到任何精确子集。总和 ${totalYuan.toLocaleString()} 元，目标 ${(targetCents/100).toLocaleString()} 元。耗时 ${elapsed} ms`;
+            return;
+        }
+        
+        statusDiv.innerHTML = `✅ 找到 ${solutions.length} 个不同子集组合！耗时 ${elapsed} ms。`;
+        displayAllSolutions(solutions, items);
+    }
+
+    function displayAllSolutions(solutions, allItems) {
+        const resultDiv = document.getElementById('resultArea');
+        resultDiv.style.display = 'block';
+        const targetYuan = (allItems.reduce((s,it)=>s+it.cents,0) / 100).toFixed(2);
+        let html = `<div style="font-weight:bold; margin-bottom:16px;">🎯 共找到 <span style="color:#b45116;">${solutions.length}</span> 种子集组合，均精确匹配目标值 ${(parseFloat(document.getElementById('targetValue').value.replace(/,/g,''))).toLocaleString()} 元</div>`;
+        
+        const maxShow = 20;  // 最多展示20个方案，避免页面过长
+        const showSolutions = solutions.slice(0, maxShow);
+        for (let i = 0; i < showSolutions.length; i++) {
+            const solIndices = showSolutions[i];
+            const selectedItems = solIndices.map(idx => allItems[idx]);
+            const sumCents = selectedItems.reduce((s, it) => s + it.cents, 0);
+            const sumYuan = sumCents / 100;
+            html += `<div class="scheme-card">
+                        <div class="scheme-title">📌 方案 ${i+1} (共 ${selectedItems.length} 项，总额 ${sumYuan.toLocaleString('en-US', { minimumFractionDigits: 2 })} 元)</div>
+                        <div class="scheme-detail">`;
+            for (let j = 0; j < selectedItems.length; j++) {
+                const it = selectedItems[j];
+                const valYuan = (it.cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2 });
+                html += `<div>${j+1}. ${it.text} → ${valYuan} 元</div>`;
+            }
+            html += `</div></div>`;
+        }
+        if (solutions.length > maxShow) {
+            html += `<div class="warning-tip" style="text-align:center;">⚠️ 共有 ${solutions.length} 个方案，仅展示前 ${maxShow} 个。如需全部，请减少数据量或优化算法。</div>`;
+        }
+        resultDiv.innerHTML = html;
+        
+        // 添加一键复制所有方案的功能
+        const copyAllBtn = document.createElement('button');
+        copyAllBtn.innerText = '📋 复制所有方案（摘要）';
+        copyAllBtn.style.marginTop = '16px';
+        copyAllBtn.style.background = '#2c6e9e';
+        copyAllBtn.onclick = () => {
+            let text = `共找到 ${solutions.length} 个子集组合：\n\n`;
+            for (let i = 0; i < Math.min(solutions.length, 20); i++) {
+                const sel = solutions[i].map(idx => allItems[idx].text).join(' + ');
+                text += `方案${i+1}: ${sel}\n`;
+            }
+            if (solutions.length > 20) text += `\n... 共${solutions.length}个方案，仅展示前20个`;
+            navigator.clipboard.writeText(text).then(() => alert('已复制方案摘要'));
+        };
+        resultDiv.appendChild(copyAllBtn);
+    }
+
+    function quickTest() {
+        document.getElementById('dataTextarea').value = "1111\n2222\n3333\n4444";
+        document.getElementById('targetValue').value = "5555";
+        previewOnly();
+        setTimeout(() => executeMatch(), 100);
+    }
+
+    document.getElementById('runBtn').addEventListener('click', executeMatch);
+    document.getElementById('previewBtn').addEventListener('click', previewOnly);
+    document.getElementById('testSimpleBtn').addEventListener('click', quickTest);
+</script>
+</body>
+</html>
